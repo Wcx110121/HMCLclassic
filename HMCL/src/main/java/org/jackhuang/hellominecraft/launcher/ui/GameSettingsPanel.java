@@ -96,6 +96,11 @@ public final class GameSettingsPanel extends AnimatedPanel implements DropTarget
         for (int i = 0; i < InstallerType.values().length; i++)
             installerPanels[i] = new InstallerPanel(this, InstallerType.values()[i]);
         pnlGameDownloads = new GameDownloadPanel(this);
+        Settings.getInstance().downloadTypeChangedEvent.register(source -> {
+            for (InstallerPanel panel : installerPanels)
+                panel.resetSource();
+            pnlGameDownloads.resetSource();
+        });
 
         initExplorationMenu();
         initManagementMenu();
@@ -1436,7 +1441,7 @@ public final class GameSettingsPanel extends AnimatedPanel implements DropTarget
     private javax.swing.JTextField txtWrapperLauncher;
     // End of variables declaration//GEN-END:variables
 
-    private javax.swing.JPanel pnlGameDownloads;
+    private GameDownloadPanel pnlGameDownloads;
 // </editor-fold>
 
     //<editor-fold defaultstate="collapesd" desc="Profiles & Versions Loading">
@@ -1499,6 +1504,15 @@ public final class GameSettingsPanel extends AnimatedPanel implements DropTarget
         for (InstallerPanel p : installerPanels)
             p.loadVersions();
         isLoading = false;
+    }
+
+    @Override
+    public void onSelect() {
+        super.onSelect();
+        if (tabVersionEdit.getSelectedComponent() == pnlGameDownloads)
+            pnlGameDownloads.onSelect();
+        else if (tabVersionEdit.getSelectedComponent() == pnlAutoInstall)
+            ((InstallerPanel) tabInstallers.getSelectedComponent()).onSelect();
     }
 
     final Consumer<Profile> onSelectedProfilesChanged = t -> {

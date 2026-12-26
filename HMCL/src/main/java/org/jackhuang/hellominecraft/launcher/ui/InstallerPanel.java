@@ -261,6 +261,15 @@ public class InstallerPanel extends AnimatedPanel {
         return value == null ? "" : value.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_]+", "");
     }
 
+    void resetSource() {
+        list = Settings.getInstance().getDownloadSource().getProvider().getInstallerByType(id);
+        refreshed = false;
+        loadedGame = null;
+        lastRequestedGame = null;
+        versions = null;
+        SwingUtils.clearDefaultTable(lstInstallers);
+    }
+
     boolean refreshed = false;
 
     @Override

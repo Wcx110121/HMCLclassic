@@ -314,7 +314,7 @@ launcher.proxy=代理
 launcher.decorated=启用窗口边框(Linux下可解决程序界面全灰问题)
 launcher.enable_animation=启用动态效果
 launcher.lang=语言
-launcher.restart=本界面选项需要重启本启动器生效
+launcher.restart=语言设置已保存，是否立即重启启动器？
 
 launcher.title.game=游戏设置
 launcher.title.main=主页
@@ -416,7 +416,7 @@ lang.default=跟随系统语言
 gamedownload.search=搜索版本
 gamedownload.all_types=全部类型
 gamedownload.legacy=远古版
-launcher.shadow_unavailable_scaled=Windows 显示缩放开启时，暂不使用窗口阴影。
+launcher.shadow_unavailable_scaled=当前显示环境不支持窗口阴影。
 settings.java_auto=自动选择
 settings.java_missing=未找到 Java %d
 settings.check_game_integrity=启动时检查该版本文件完整性

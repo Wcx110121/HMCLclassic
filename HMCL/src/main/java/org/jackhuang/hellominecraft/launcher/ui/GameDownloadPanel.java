@@ -173,6 +173,8 @@ public class GameDownloadPanel extends AnimatedPanel {
                 results.add(version);
         });
         task.regDone(() -> {
+            if (refreshTask != task)
+                return;
             try {
                 task.get();
                 versions.setVersions(results);
@@ -293,6 +295,15 @@ public class GameDownloadPanel extends AnimatedPanel {
     private javax.swing.JLabel lblVersionSearch;
     private javax.swing.JTextField txtVersionSearch;
     // End of variables declaration//GEN-END:variables
+
+    void resetSource() {
+        if (refreshTask != null)
+            refreshTask.cancel(true);
+        refreshTask = null;
+        refreshedDownloads = false;
+        versions.setVersions(java.util.Collections.emptyList());
+        btnRefreshGameDownloads.setEnabled(true);
+    }
 
     boolean refreshedDownloads = false;
 

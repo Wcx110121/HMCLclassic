@@ -24,6 +24,9 @@ import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import org.jackhuang.hellominecraft.util.C;
 import org.jackhuang.hellominecraft.util.logging.HMCLog;
+import org.jackhuang.hellominecraft.launcher.Main;
+import org.jackhuang.hellominecraft.util.NetUtils;
+import org.jackhuang.hellominecraft.util.StrUtils;
 import org.jackhuang.hellominecraft.launcher.setting.Settings;
 import org.jackhuang.hellominecraft.launcher.core.download.DownloadType;
 import org.jackhuang.hellominecraft.util.system.IOUtils;
@@ -42,6 +45,8 @@ public class LauncherSettingsPanel extends AnimatedPanel {
      */
     public LauncherSettingsPanel() {
     }
+
+    private boolean initializing = true;
 
     void initGui() {
         initComponents();
@@ -69,10 +74,13 @@ public class LauncherSettingsPanel extends AnimatedPanel {
         cboDownloadSource.setSelectedIndex(Settings.getInstance().getDownloadType());
         cboTheme.setSelectedIndex(Settings.getInstance().getTheme().ordinal());
         chkEnableShadow.setSelected(Settings.getInstance().isEnableShadow());
-        if (!MainFrame.canUseWindowShadow())
-            chkEnableShadow.setToolTipText(C.i18n("launcher.shadow_unavailable_scaled"));
         chkEnableAnimation.setSelected(Settings.getInstance().isEnableAnimation());
 
+        applyAfterEditing(txtBackgroundPath, () -> txtBackgroundPathFocusLost(null));
+        for (javax.swing.JTextField field : new javax.swing.JTextField[] {
+                txtProxyHost, txtProxyPort, txtProxyUsername, txtProxyPassword })
+            applyAfterEditing(field, this::applyProxy);
+        initializing = false;
         setBackground(Color.white);
         setOpaque(true);
     }
@@ -114,7 +122,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
         chkEnableAnimation = new javax.swing.JCheckBox();
         cboLang = new javax.swing.JComboBox();
         lblLang = new javax.swing.JLabel();
-        lblRestart = new javax.swing.JLabel();
 
         cboDownloadSource.addItemListener(new java.awt.event.ItemListener() {
             public void itemStateChanged(java.awt.event.ItemEvent evt) {
@@ -227,7 +234,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
 
         lblLang.setText(C.i18n("launcher.lang")); // NOI18N
 
-        lblRestart.setText(C.i18n("launcher.restart")); // NOI18N
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(this);
         this.setLayout(layout);
@@ -277,8 +283,7 @@ public class LauncherSettingsPanel extends AnimatedPanel {
                             .addComponent(cboTheme, javax.swing.GroupLayout.Alignment.TRAILING, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
                     .addGroup(layout.createSequentialGroup()
                         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(lblAbout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(lblRestart))
+                            .addComponent(lblAbout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                         .addGap(0, 0, Short.MAX_VALUE)))
                 .addContainerGap())
         );
@@ -321,7 +326,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnCheckUpdate, javax.swing.GroupLayout.PREFERRED_SIZE, 26, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(lblRestart)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 65, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblAbout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -330,6 +334,8 @@ public class LauncherSettingsPanel extends AnimatedPanel {
     }// </editor-fold>//GEN-END:initComponents
 
     private void cboDownloadSourceItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboDownloadSourceItemStateChanged
+        if (initializing || evt.getStateChange() != java.awt.event.ItemEvent.SELECTED)
+            return;
         Settings.getInstance().setDownloadType(cboDownloadSource.getSelectedIndex());
     }//GEN-LAST:event_cboDownloadSourceItemStateChanged
 
@@ -340,8 +346,7 @@ public class LauncherSettingsPanel extends AnimatedPanel {
         fc.setMultiSelectionEnabled(false);
         fc.setFileFilter(new FileNameExtensionFilter("*.png", "png"));
         fc.addChoosableFileFilter(new FileNameExtensionFilter("*.jpg", "jpg"));
-        fc.showOpenDialog(this);
-        if (fc.getSelectedFile() == null)
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION || fc.getSelectedFile() == null)
             return;
         try {
             String path = fc.getSelectedFile().getCanonicalPath();
@@ -356,45 +361,132 @@ public class LauncherSettingsPanel extends AnimatedPanel {
     }//GEN-LAST:event_btnSelBackgroundPathActionPerformed
 
     private void txtBackgroundPathFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtBackgroundPathFocusLost
+        if (txtBackgroundPath.getText().equals(Settings.getInstance().getBgpath()))
+            return;
         Settings.getInstance().setBgpath(txtBackgroundPath.getText());
         MainFrame.INSTANCE.loadBackground();
     }//GEN-LAST:event_txtBackgroundPathFocusLost
 
     private void btnCheckUpdateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCheckUpdateActionPerformed
-        Settings.UPDATE_CHECKER.process(true);
-        Settings.UPDATE_CHECKER.checkOutdate();
+        btnCheckUpdate.setEnabled(false);
+        new javax.swing.SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws IOException {
+                String response = NetUtils.get("https://api.github.com/repos/Wcx110121/HMCLclassic/releases/latest");
+                String tag = C.GSON.fromJson(response, com.google.gson.JsonObject.class).get("tag_name").getAsString();
+                if (!tag.matches("v?[0-9]+(\\.[0-9]+)+"))
+                    throw new IOException("Invalid release tag");
+                return tag.replaceFirst("^v", "");
+            }
+
+            @Override
+            protected void done() {
+                btnCheckUpdate.setEnabled(true);
+                try {
+                    String version = get();
+                    String message = C.i18n("update.newest_version") + version;
+                    if (StrUtils.compareVersion(version, Main.LAUNCHER_VERSION) <= 0)
+                        MessageBox.Show(message);
+                    else if (javax.swing.JOptionPane.showConfirmDialog(LauncherSettingsPanel.this,
+                            message + "\n" + C.i18n("update.should_open_link"), btnCheckUpdate.getText(),
+                            javax.swing.JOptionPane.YES_NO_OPTION) == javax.swing.JOptionPane.YES_OPTION)
+                        SwingUtils.openLink("https://github.com/Wcx110121/HMCLclassic/releases/latest");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    HMCLog.warn("Failed to check release", ex);
+                    MessageBox.Show(C.i18n("update.failed"));
+                }
+            }
+        }.execute();
     }//GEN-LAST:event_btnCheckUpdateActionPerformed
 
     private void cboThemeItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboThemeItemStateChanged
+        if (initializing || evt.getStateChange() != java.awt.event.ItemEvent.SELECTED)
+            return;
         Settings.getInstance().setTheme(cboTheme.getSelectedIndex());
+        Main.refreshTheme();
+        MainFrame.INSTANCE.loadBackground();
     }//GEN-LAST:event_cboThemeItemStateChanged
 
     private void cboLangItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboLangItemStateChanged
-        Settings.getInstance().setLocalization(SupportedLocales.values()[cboLang.getSelectedIndex()].name());
+        if (initializing || evt.getStateChange() != java.awt.event.ItemEvent.SELECTED)
+            return;
+        String language = SupportedLocales.values()[cboLang.getSelectedIndex()].name();
+        if (language.equals(Settings.getInstance().getLocalization()))
+            return;
+        Settings.getInstance().setLocalization(language);
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (javax.swing.JOptionPane.showConfirmDialog(this, C.i18n("launcher.restart"),
+                    C.i18n("launcher.lang"), javax.swing.JOptionPane.YES_NO_OPTION)
+                    == javax.swing.JOptionPane.YES_OPTION) {
+                try {
+                    Main.restart();
+                } catch (IOException ex) {
+                    MessageBox.Show(C.i18n("ui.label.failed_set") + ex.getMessage());
+                }
+            }
+        });
     }//GEN-LAST:event_cboLangItemStateChanged
 
     private void chkEnableShadowItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_chkEnableShadowItemStateChanged
+        if (initializing)
+            return;
         Settings.getInstance().setEnableShadow(chkEnableShadow.isSelected());
+        MainFrame.INSTANCE.syncShadow();
+        if (chkEnableShadow.isSelected() && !Settings.getInstance().isEnableShadow()) {
+            chkEnableShadow.setSelected(false);
+            MessageBox.Show(C.i18n("launcher.shadow_unavailable_scaled"));
+        }
     }//GEN-LAST:event_chkEnableShadowItemStateChanged
 
     private void chkEnableAnimationItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_chkEnableAnimationItemStateChanged
+        if (initializing)
+            return;
         Settings.getInstance().setEnableAnimation(chkEnableAnimation.isSelected());
     }//GEN-LAST:event_chkEnableAnimationItemStateChanged
 
+    private void applyAfterEditing(javax.swing.JTextField field, Runnable apply) {
+        javax.swing.Timer timer = new javax.swing.Timer(450, e -> apply.run());
+        timer.setRepeats(false);
+        field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { timer.restart(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { timer.restart(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { timer.restart(); }
+        });
+        field.addActionListener(e -> {
+            timer.stop();
+            apply.run();
+        });
+    }
+
+    private void applyProxy() {
+        String host = txtProxyHost.getText().trim();
+        String port = txtProxyPort.getText().trim();
+        String username = txtProxyUsername.getText();
+        String password = txtProxyPassword.getText();
+        org.jackhuang.hellominecraft.launcher.setting.Config config = Settings.getInstance();
+        if (host.equals(config.getProxyHost()) && port.equals(config.getProxyPort())
+                && username.equals(config.getProxyUserName()) && password.equals(config.getProxyPassword()))
+            return;
+        config.setProxy(host, port, username, password);
+        Main.applyProxy();
+    }
+
     private void txtProxyHostFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtProxyHostFocusLost
-        Settings.getInstance().setProxyHost(txtProxyHost.getText());
+        applyProxy();
     }//GEN-LAST:event_txtProxyHostFocusLost
 
     private void txtProxyPortFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtProxyPortFocusLost
-        Settings.getInstance().setProxyPort(txtProxyPort.getText());
+        applyProxy();
     }//GEN-LAST:event_txtProxyPortFocusLost
 
     private void txtProxyUsernameFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtProxyUsernameFocusLost
-        Settings.getInstance().setProxyUserName(txtProxyUsername.getText());
+        applyProxy();
     }//GEN-LAST:event_txtProxyUsernameFocusLost
 
     private void txtProxyPasswordFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtProxyPasswordFocusLost
-        Settings.getInstance().setProxyPassword(txtProxyPassword.getText());
+        applyProxy();
     }//GEN-LAST:event_txtProxyPasswordFocusLost
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
@@ -414,7 +506,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
     private javax.swing.JLabel lblProxyPassword;
     private javax.swing.JLabel lblProxyPort;
     private javax.swing.JLabel lblProxyUserName;
-    private javax.swing.JLabel lblRestart;
     private javax.swing.JLabel lblTheme;
     private javax.swing.JTextField txtBackgroundPath;
     private javax.swing.JTextField txtProxyHost;

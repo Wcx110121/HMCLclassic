@@ -220,8 +220,11 @@ public final class Config implements Cloneable {
         return proxyHost == null ? "" : proxyHost;
     }
 
-    public void setProxyHost(String proxyHost) {
-        this.proxyHost = proxyHost;
+    public void setProxy(String host, String port, String username, String password) {
+        proxyHost = host;
+        proxyPort = port;
+        proxyUserName = username;
+        proxyPassword = password;
         Settings.save();
     }
 
@@ -229,27 +232,12 @@ public final class Config implements Cloneable {
         return proxyPort == null ? "" : proxyPort;
     }
 
-    public void setProxyPort(String proxyPort) {
-        this.proxyPort = proxyPort;
-        Settings.save();
-    }
-
     public String getProxyUserName() {
         return proxyUserName == null ? "" : proxyUserName;
     }
 
-    public void setProxyUserName(String proxyUserName) {
-        this.proxyUserName = proxyUserName;
-        Settings.save();
-    }
-
     public String getProxyPassword() {
         return proxyPassword == null ? "" : proxyPassword;
-    }
-
-    public void setProxyPassword(String proxyPassword) {
-        this.proxyPassword = proxyPassword;
-        Settings.save();
     }
 
     public String getLocalization() {

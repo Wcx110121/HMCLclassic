@@ -148,30 +148,12 @@ public final class Main implements Runnable {
             LogWindow.INSTANCE.clean();
             LogWindow.INSTANCE.setTerminateGame(GameLauncher.PROCESS_MANAGER::stopAllProcesses);
 
-            try {
-                LOOK_AND_FEEL = new HelloMinecraftLookAndFeel(Settings.getInstance().getTheme().settings);
-                UIManager.setLookAndFeel(LOOK_AND_FEEL);
-            } catch (ParseException | UnsupportedLookAndFeelException ex) {
-                HMCLog.warn("Failed to set look and feel...", ex);
-            }
+            refreshTheme();
 
             Settings.UPDATE_CHECKER.outdated.register(IUpgrader.NOW_UPGRADER);
             Settings.UPDATE_CHECKER.process(false).reg(t -> Main.invokeUpdate()).execute();
 
-            if (StrUtils.isNotBlank(Settings.getInstance().getProxyHost()) && StrUtils.isNotBlank(Settings.getInstance().getProxyPort()) && MathUtils.canParseInt(Settings.getInstance().getProxyPort())) {
-                HMCLog.log("Initializing customized proxy");
-                System.setProperty("http.proxyHost", Settings.getInstance().getProxyHost());
-                System.setProperty("http.proxyPort", Settings.getInstance().getProxyPort());
-                System.setProperty("https.proxyHost", Settings.getInstance().getProxyHost());
-                System.setProperty("https.proxyPort", Settings.getInstance().getProxyPort());
-                if (StrUtils.isNotBlank(Settings.getInstance().getProxyUserName()) && StrUtils.isNotBlank(Settings.getInstance().getProxyPassword()))
-                    Authenticator.setDefault(new Authenticator() {
-                        @Override
-                        protected PasswordAuthentication getPasswordAuthentication() {
-                            return new PasswordAuthentication(Settings.getInstance().getProxyUserName(), Settings.getInstance().getProxyPassword().toCharArray());
-                        }
-                    });
-            }
+            applyProxy();
 
             try {
                 SwingUtilities.invokeAndWait(() -> PluginManager.plugin().showUI());
@@ -180,6 +162,66 @@ public final class Main implements Runnable {
                 System.exit(1);
             }
         }
+    }
+
+    private static boolean proxyConfigured;
+
+    public static void applyProxy() {
+        org.jackhuang.hellominecraft.launcher.setting.Config settings = Settings.getInstance();
+        String host = settings.getProxyHost().trim();
+        String port = settings.getProxyPort().trim();
+        int number = MathUtils.canParseInt(port) ? Integer.parseInt(port) : 0;
+        boolean enabled = !host.isEmpty() && number > 0 && number <= 65535;
+        if (!enabled && !proxyConfigured)
+            return;
+        for (String protocol : new String[] {"http", "https"}) {
+            if (enabled) {
+                System.setProperty(protocol + ".proxyHost", host);
+                System.setProperty(protocol + ".proxyPort", port);
+            } else {
+                System.clearProperty(protocol + ".proxyHost");
+                System.clearProperty(protocol + ".proxyPort");
+            }
+        }
+        proxyConfigured = enabled;
+        String username = settings.getProxyUserName();
+        String password = settings.getProxyPassword();
+        Authenticator.setDefault(enabled && StrUtils.isNotBlank(username) && StrUtils.isNotBlank(password)
+                ? new Authenticator() {
+                    @Override
+                    protected PasswordAuthentication getPasswordAuthentication() {
+                        if (getRequestorType() != RequestorType.PROXY || !host.equalsIgnoreCase(getRequestingHost())
+                                || getRequestingPort() != number)
+                            return null;
+                        return new PasswordAuthentication(username, password.toCharArray());
+                    }
+                } : null);
+    }
+
+    public static void refreshTheme() {
+        try {
+            LOOK_AND_FEEL = new HelloMinecraftLookAndFeel(Settings.getInstance().getTheme().settings);
+            UIManager.setLookAndFeel(LOOK_AND_FEEL);
+            for (java.awt.Window window : java.awt.Window.getWindows())
+                if (window.isDisplayable())
+                    SwingUtilities.updateComponentTreeUI(window);
+        } catch (ParseException | UnsupportedLookAndFeelException ex) {
+            HMCLog.warn("Failed to apply theme", ex);
+        }
+    }
+
+    public static void restart() throws IOException {
+        Settings.save();
+        java.util.List<String> command = new java.util.ArrayList<>();
+        command.add(org.jackhuang.hellominecraft.util.system.IOUtils.getJavaDir());
+        String clientId = System.getProperty("hmcl.microsoft.clientId");
+        if (clientId != null)
+            command.add("-Dhmcl.microsoft.clientId=" + clientId);
+        command.add("-cp");
+        command.add(System.getProperty("java.class.path"));
+        command.add(Main.class.getName());
+        new ProcessBuilder(command).start();
+        System.exit(0);
     }
 
     @Override

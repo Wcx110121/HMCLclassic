@@ -22,10 +22,7 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.GraphicsDevice;
-import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
-import java.awt.geom.AffineTransform;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
@@ -69,7 +66,7 @@ public final class MainFrame extends DraggableFrame {
     JPanel header, infoSwap, realPanel;
     CardLayout infoLayout;
     JLabel backgroundLabel, windowTitle;
-    DropShadowBorder border;
+    private javax.swing.JWindow shadow;
     String defaultTitle;
 
     private int tempW, tempH;
@@ -129,15 +126,13 @@ public final class MainFrame extends DraggableFrame {
             }
         });
 
-        if (Settings.getInstance().isEnableShadow() && canUseWindowShadow())
-            try {
-                setBackground(new Color(0, 0, 0, 0));
-                getRootPane().setBorder(border = new DropShadowBorder(borderColor, 4));
-                setContentSize(834, 543);
-            } catch (Throwable ex) {
-                HMCLog.err("Failed to set window transparent.", ex);
-                Settings.getInstance().setEnableShadow(false);
-            }
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentShown(java.awt.event.ComponentEvent e) { syncShadow(); }
+            @Override public void componentMoved(java.awt.event.ComponentEvent e) { syncShadow(); }
+            @Override public void componentResized(java.awt.event.ComponentEvent e) { syncShadow(); }
+            @Override public void componentHidden(java.awt.event.ComponentEvent e) { syncShadow(); }
+        });
+        addWindowStateListener(e -> syncShadow());
         ((JPanel) getContentPane()).setOpaque(true);
         setLocationRelativeTo(null);
 
@@ -146,16 +141,42 @@ public final class MainFrame extends DraggableFrame {
         SwingUtilities.invokeLater(() -> selectTab("main"));
     }
 
-    static boolean canUseWindowShadow() {
-        if (OS.os() == OS.WINDOWS) {
-            // Windows can size the translucent Java2D surface in logical pixels on a scaled display.
-            for (GraphicsDevice screen : GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
-                AffineTransform transform = screen.getDefaultConfiguration().getDefaultTransform();
-                if (transform.getScaleX() != 1.0 || transform.getScaleY() != 1.0)
-                    return false;
+    // Keep the main frame opaque. Windows may resize translucent surfaces on HiDPI displays.
+    void syncShadow() {
+        if (!isShowing() || (getExtendedState() & ICONIFIED) != 0 || !Settings.getInstance().isEnableShadow()) {
+            if (shadow != null) {
+                shadow.dispose();
+                shadow = null;
             }
+            return;
         }
-        return true;
+        try {
+            if (shadow == null) {
+                shadow = new javax.swing.JWindow(this);
+                shadow.setFocusableWindowState(false);
+                shadow.setAutoRequestFocus(false);
+                shadow.setBackground(new Color(0, 0, 0, 0));
+                JPanel surface = new JPanel();
+                surface.setOpaque(false);
+                surface.setBorder(new DropShadowBorder(borderColor, 4));
+                shadow.setContentPane(surface);
+            }
+            int margin = shadow.getContentPane().getInsets().left;
+            java.awt.Rectangle bounds = getBounds();
+            bounds.grow(margin, margin);
+            if (!bounds.equals(shadow.getBounds())) {
+                shadow.setBounds(bounds);
+                java.awt.geom.Area ring = new java.awt.geom.Area(new java.awt.Rectangle(bounds.getSize()));
+                ring.subtract(new java.awt.geom.Area(new java.awt.Rectangle(margin, margin, getWidth(), getHeight())));
+                shadow.setShape(ring);
+            }
+            if (!shadow.isVisible())
+                shadow.setVisible(true);
+        } catch (UnsupportedOperationException | java.awt.IllegalComponentStateException | IllegalArgumentException ex) {
+            HMCLog.warn("Window shadows unavailable", ex);
+            Settings.getInstance().setEnableShadow(false);
+            syncShadow();
+        }
     }
 
     private void initComponents() {
@@ -389,8 +410,10 @@ public final class MainFrame extends DraggableFrame {
 
     public void reloadColor(Theme t) {
         initBorderColor(t);
-        if (border != null)
-            border.setColor(borderColor);
+        if (shadow != null) {
+            ((DropShadowBorder) ((JPanel) shadow.getContentPane()).getBorder()).setColor(borderColor);
+            shadow.repaint();
+        }
         header.setBackground(borderColor);
         for (HeaderTab tab : tabHeader)
             tab.setBackground(borderColorDarker);

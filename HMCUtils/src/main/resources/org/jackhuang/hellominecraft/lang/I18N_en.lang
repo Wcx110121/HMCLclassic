@@ -314,7 +314,7 @@ launcher.proxy=Proxy
 launcher.decorated=Enable system window border(in order to fix the problem that the ui become all gray in Linux OS)
 launcher.enable_animation=Enable Animation
 launcher.lang=Language
-launcher.restart=Options will be in operations only if restart this app.
+launcher.restart=Language saved. Restart the launcher now?
 
 launcher.title.game=Games
 launcher.title.main=Home
@@ -416,7 +416,7 @@ lang.default=Belong to OS language.
 gamedownload.search=Search versions
 gamedownload.all_types=All types
 gamedownload.legacy=Legacy
-launcher.shadow_unavailable_scaled=Window shadows are unavailable while Windows display scaling is active.
+launcher.shadow_unavailable_scaled=Window shadows are unavailable on this display.
 settings.java_auto=Automatic
 settings.java_missing=Java %d not found
 settings.check_game_integrity=Check this version's files at launch
