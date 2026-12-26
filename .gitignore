@@ -1,0 +1,52 @@
+*.class
+
+# Mobile Tools for Java (J2ME)
+.mtj.tmp/
+
+# Package Files #
+*.jar
+*.war
+*.ear
+
+# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
+hs_err_pid*
+
+.gradle
+.nb-gradle
+
+*.bat
+*.log
+.mine*
+*.hmd
+
+HMCLAPI/build/
+HMCL/build/
+HMCLServer/
+HMCSM/build/
+MetroLookAndFeel/build/
+/HMCUtils/build/
+/HMCLaF/build/
+
+# Local launcher data and game installations
+.minecraft/
+.hmclclassic/
+hmcl.json
+hmclversion.cfg
+launcher_profiles.json
+launcher_accounts.json
+*.dpapi
+*.download
+*.part
+*.bak
+
+# Local credentials
+.env
+.env.*
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.pem
+
+# Obsolete upstream deployment configuration
+/.travis.yml

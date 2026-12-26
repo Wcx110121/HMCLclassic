@@ -1,0 +1,74 @@
+/*
+ * Hello Minecraft! Launcher.
+ * Copyright (C) 2013  huangyuhui <huanghongxun2008@126.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see {http://www.gnu.org/licenses/}.
+ */
+package org.jackhuang.hellominecraft.util.lang;
+
+import java.util.Locale;
+
+/**
+ *
+ * @author huangyuhui
+ */
+public enum SupportedLocales {
+    def(systemLocale(Locale.getDefault()), "lang.default"), en(Locale.ENGLISH, null), zh_TW(Locale.TRADITIONAL_CHINESE, null), zh_CN(Locale.SIMPLIFIED_CHINESE, null);
+
+    static Locale systemLocale(Locale locale) {
+        if (!"zh".equals(locale.getLanguage()))
+            return Locale.ENGLISH;
+        if ("Hant".equals(locale.getScript()))
+            return Locale.TRADITIONAL_CHINESE;
+        if ("Hans".equals(locale.getScript()))
+            return Locale.SIMPLIFIED_CHINESE;
+        String country = locale.getCountry();
+        return "TW".equals(country) || "HK".equals(country) || "MO".equals(country)
+            ? Locale.TRADITIONAL_CHINESE : Locale.SIMPLIFIED_CHINESE;
+    }
+
+    public Locale self;
+    private String showString, customized;
+    private Localization bundle;
+
+    private SupportedLocales(Locale self, String customized) {
+        this.self = self;
+        try {
+            bundle = Localization.get(self);
+            showString = bundle.localize("lang");
+            this.customized = customized;
+        } catch (Throwable t) {
+            showString = name();
+            t.printStackTrace();
+        }
+    }
+
+    public String showString() {
+        if (customized == null)
+            return showString;
+        else
+            return NOW_LOCALE.translate(customized);
+    }
+
+    public static SupportedLocales NOW_LOCALE = def;
+
+    public String translate(String key, Object... format) {
+        try {
+            return String.format(bundle.localize(key), format);
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return key;
+        }
+    }
+}
