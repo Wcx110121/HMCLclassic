@@ -312,7 +312,6 @@ launcher.enable_shadow=Enable Window Shadow
 launcher.theme=Theme
 launcher.proxy=Proxy
 launcher.decorated=Enable system window border(in order to fix the problem that the ui become all gray in Linux OS)
-launcher.modpack=<html><a href="http://blog.163.com/huanghongxun2008@126/blog/static/7738046920160323812771/">Documentations for modpacks.</a></html>
 launcher.enable_animation=Enable Animation
 launcher.lang=Language
 launcher.restart=Options will be in operations only if restart this app.
@@ -445,3 +444,4 @@ login.buy_minecraft=Buy Minecraft
 login.microsoft_save_failed=Could not save Microsoft sign-in. This session is still available.
 login.microsoft_clear_failed=Could not remove the saved Microsoft sign-in.
 login.microsoft_restore_failed=Could not restore Microsoft sign-in. Please try again or sign in.
+login.microsoft_sign_in=Sign in with Microsoft

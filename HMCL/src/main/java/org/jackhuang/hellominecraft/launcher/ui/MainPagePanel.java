@@ -64,8 +64,15 @@ public class MainPagePanel extends AnimatedPanel {
     void initGui() {
         initComponents();
         microsoftButton = new ConstomButton();
-        microsoftButton.setText(C.i18n("login.microsoft"));
-        microsoftButton.setFont(microsoftButton.getFont().deriveFont(14.0F));
+        microsoftButton.setName("microsoftSignInButton");
+        microsoftButton.setText(C.i18n("login.microsoft_sign_in"));
+        microsoftButton.setFont(microsoftButton.getFont().deriveFont(java.awt.Font.BOLD, 13.0F));
+        microsoftButton.normalBg = new Color(0x0964A8);
+        microsoftButton.normalFg = new Color(0x07568F);
+        microsoftButton.prelightBg = new Color(0x0A5692);
+        microsoftButton.prelightFg = new Color(0x074779);
+        microsoftButton.activeBg = microsoftButton.activeFg = new Color(0x063B66);
+        microsoftButton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         microsoftButton.addActionListener(e -> signInWithMicrosoft());
         pnlPassword.add(microsoftButton, "microsoft");
         javax.swing.JPanel purchase = new javax.swing.JPanel(new java.awt.BorderLayout());

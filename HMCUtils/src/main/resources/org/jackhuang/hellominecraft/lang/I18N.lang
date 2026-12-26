@@ -312,7 +312,6 @@ launcher.enable_shadow=启用窗口阴影
 launcher.theme=主题
 launcher.proxy=代理
 launcher.decorated=启用窗口边框(Linux下可解决程序界面全灰问题)
-launcher.modpack=<html><a href="http://huangyuhui.duapp.com/link.php?type=modpack">整合包作者帮助</a></html>
 launcher.enable_animation=启用动态效果
 launcher.lang=语言
 launcher.restart=本界面选项需要重启本启动器生效
@@ -445,3 +444,4 @@ login.buy_minecraft=购买正版
 login.microsoft_save_failed=无法保存微软登录，本次仍可使用。
 login.microsoft_clear_failed=无法清除本机保存的登录。
 login.microsoft_restore_failed=无法恢复微软登录，请重试或重新登录。
+login.microsoft_sign_in=使用 Microsoft 账户登录

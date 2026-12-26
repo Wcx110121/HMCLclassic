@@ -112,7 +112,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
         txtProxyPassword = new javax.swing.JTextField();
         lblProxyPassword = new javax.swing.JLabel();
         chkEnableAnimation = new javax.swing.JCheckBox();
-        lblModpack = new javax.swing.JLabel();
         cboLang = new javax.swing.JComboBox();
         lblLang = new javax.swing.JLabel();
         lblRestart = new javax.swing.JLabel();
@@ -219,14 +218,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
             }
         });
 
-        lblModpack.setText(C.i18n("launcher.modpack")); // NOI18N
-        lblModpack.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
-        lblModpack.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mouseClicked(java.awt.event.MouseEvent evt) {
-                lblModpackMouseClicked(evt);
-            }
-        });
-
         cboLang.setModel(new DefaultComboBoxModel(new String[]{C.i18n("color.blue"),C.i18n("color.green"),C.i18n("color.purple"),C.i18n("color.dark_blue"),C.i18n("color.orange"),C.i18n("color.red")}));
         cboLang.addItemListener(new java.awt.event.ItemListener() {
             public void itemStateChanged(java.awt.event.ItemEvent evt) {
@@ -287,7 +278,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
                     .addGroup(layout.createSequentialGroup()
                         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                             .addComponent(lblAbout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                            .addComponent(lblModpack, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                             .addComponent(lblRestart))
                         .addGap(0, 0, Short.MAX_VALUE)))
                 .addContainerGap())
@@ -333,7 +323,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblRestart)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 65, Short.MAX_VALUE)
-                .addComponent(lblModpack, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(lblAbout, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
@@ -380,10 +369,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
         Settings.getInstance().setTheme(cboTheme.getSelectedIndex());
     }//GEN-LAST:event_cboThemeItemStateChanged
 
-    private void lblModpackMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_lblModpackMouseClicked
-        SwingUtils.openLink("http://huangyuhui.duapp.com/link.php?type=modpack");
-    }//GEN-LAST:event_lblModpackMouseClicked
-
     private void cboLangItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cboLangItemStateChanged
         Settings.getInstance().setLocalization(SupportedLocales.values()[cboLang.getSelectedIndex()].name());
     }//GEN-LAST:event_cboLangItemStateChanged
@@ -424,7 +409,6 @@ public class LauncherSettingsPanel extends AnimatedPanel {
     private javax.swing.JLabel lblBackground;
     private javax.swing.JLabel lblDownloadSource;
     private javax.swing.JLabel lblLang;
-    private javax.swing.JLabel lblModpack;
     private javax.swing.JLabel lblProxy;
     private javax.swing.JLabel lblProxyHost;
     private javax.swing.JLabel lblProxyPassword;

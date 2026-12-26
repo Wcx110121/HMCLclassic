@@ -67,6 +67,18 @@
         <property key="Button.margin" type="insets" value="4 12 5 12"/>
     </style>
     <bind style="button" type="region" key="Button"/>
+    <style id="microsoftSignIn">
+        <painter idref="ButtonPainter"/>
+        <state>
+            <color value="#FFFFFF" type="TEXT_FOREGROUND"/>
+        </state>
+        <state value="DISABLED">
+            <color value="#4A515C" type="TEXT_FOREGROUND"/>
+        </state>
+        <property key="Button.margin" type="insets" value="4 6 5 6"/>
+    </style>
+    <bind style="microsoftSignIn" type="name" key="microsoftSignInButton"/>
+
     <style id="togglebutton">
         <object id="ButtonPainter" class="org.jackhuang.hellominecraft.lookandfeel.painter.ButtonPainter"/>
         <painter idref="ButtonPainter"/>
