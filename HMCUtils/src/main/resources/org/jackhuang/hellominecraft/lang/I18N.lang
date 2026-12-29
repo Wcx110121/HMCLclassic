@@ -444,4 +444,7 @@ login.buy_minecraft=购买正版
 login.microsoft_save_failed=无法保存微软登录，本次仍可使用。
 login.microsoft_clear_failed=无法清除本机保存的登录。
 login.microsoft_restore_failed=无法恢复微软登录，请重试或重新登录。
+login.cancel_launch=取消启动
+login.microsoft_restoring=正在恢复登录…
+login.microsoft_retry=重试登录
 login.microsoft_sign_in=使用 Microsoft 账户登录

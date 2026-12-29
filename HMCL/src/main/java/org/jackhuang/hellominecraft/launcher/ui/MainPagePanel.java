@@ -31,6 +31,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import org.jackhuang.hellominecraft.util.C;
 import org.jackhuang.hellominecraft.launcher.core.auth.IAuthenticator;
+import org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator;
 import org.jackhuang.hellominecraft.launcher.setting.Profile;
 import org.jackhuang.hellominecraft.util.MessageBox;
 import org.jackhuang.hellominecraft.util.StrUtils;
@@ -54,6 +55,7 @@ import org.jackhuang.hellominecraft.util.ui.wizard.api.WizardDisplayer;
  * @author huangyuhui
  */
 public class MainPagePanel extends AnimatedPanel {
+    private static final int AVATAR_SIZE = 35;
 
     /**
      * Creates new form MainPagePanel
@@ -95,10 +97,12 @@ public class MainPagePanel extends AnimatedPanel {
         jPanel3.setLayout(new java.awt.BorderLayout(6, 0));
         jPanel3.setOpaque(false);
         avatar = new javax.swing.JLabel("", javax.swing.SwingConstants.CENTER);
-        avatar.setPreferredSize(new Dimension(58, 58));
+        avatar.setPreferredSize(new Dimension(AVATAR_SIZE, AVATAR_SIZE));
         avatar.setOpaque(true);
         avatar.setBackground(new Color(0xE1E4E8));
         jPanel3.add(avatar, java.awt.BorderLayout.WEST);
+        btnLogout.setIcon(new LogoutIcon());
+        btnLogout.setIconTextGap(5);
         jPanel3.add(btnLogout, java.awt.BorderLayout.CENTER);
         updateLogoutTheme(Settings.getInstance().getTheme());
         Settings.getInstance().themeChangedEvent.register(this::updateLogoutTheme);
@@ -114,11 +118,10 @@ public class MainPagePanel extends AnimatedPanel {
         btnRun.setText(C.i18n("ui.button.run"));
         btnRun.setFont(btnRun.getFont().deriveFont(15.0F));
         btnRun.addActionListener(e -> {
-            IAuthenticator auth = Settings.getInstance().getAuthenticator();
-            if ("microsoft".equals(auth.id()) && !auth.isLoggedIn())
-                microsoftButton.doClick();
+            if (pendingProfile != null)
+                cancelPendingLaunch();
             else
-                MainFrame.INSTANCE.daemon.runGame(Settings.getLastProfile());
+                requestLaunch();
         });
 
         this.add(pnlButtons);
@@ -135,17 +138,54 @@ public class MainPagePanel extends AnimatedPanel {
 
         MainFrame.INSTANCE.daemon.customizedSuccessEvent = this::prepareAuths;
 
-        prepareAuths();
         IAuthenticator selected = Settings.getInstance().getAuthenticator();
-        if (selected instanceof org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator)
-            restoreMicrosoftSession((org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) selected);
+        if (selected instanceof MicrosoftAuthenticator && ((MicrosoftAuthenticator) selected).hasSavedSession()) {
+            MicrosoftAuthenticator auth = (MicrosoftAuthenticator) selected;
+            preview = MicrosoftProfilePreview.read(auth.getPreviewFile());
+            if (preview != null) {
+                avatarImage = preview.avatar(AVATAR_SIZE);
+                if (avatarImage != null)
+                    avatarUrl = preview.skinUrl;
+            }
+            restoreMicrosoftSession(auth);
+        } else {
+            prepareAuths();
+        }
     }
 
-    private void restoreMicrosoftSession(org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator auth) {
-        if (!auth.hasSavedSession())
+    private MicrosoftProfilePreview preview;
+    private javax.swing.SwingWorker<Boolean, Void> restoreTask;
+    private boolean restoreFailed;
+    private Profile pendingProfile;
+    private String pendingVersion;
+
+    void requestLaunch() {
+        IAuthenticator auth = Settings.getInstance().getAuthenticator();
+        Profile profile = Settings.getLastProfile();
+        if (auth instanceof MicrosoftAuthenticator && restoreTask != null) {
+            pendingProfile = profile;
+            pendingVersion = profile.getSelectedVersion();
+            btnRun.setText(C.i18n("login.cancel_launch"));
+        } else if (auth instanceof MicrosoftAuthenticator && restoreFailed) {
+            restoreMicrosoftSession((MicrosoftAuthenticator) auth);
+        } else if ("microsoft".equals(auth.id()) && !auth.isLoggedIn()) {
+            microsoftButton.doClick();
+        } else {
+            MainFrame.INSTANCE.daemon.runGame(profile);
+        }
+    }
+
+    private void cancelPendingLaunch() {
+        if (pendingProfile == null)
             return;
-        microsoftButton.setEnabled(false);
-        new javax.swing.SwingWorker<Boolean, Void>() {
+        pendingProfile = null;
+        pendingVersion = null;
+        btnRun.setText(C.i18n("ui.button.run"));
+    }
+
+    private void restoreMicrosoftSession(MicrosoftAuthenticator auth) {
+        restoreFailed = false;
+        restoreTask = new javax.swing.SwingWorker<Boolean, Void>() {
             @Override
             protected Boolean doInBackground() throws Exception {
                 return auth.restore();
@@ -153,20 +193,33 @@ public class MainPagePanel extends AnimatedPanel {
 
             @Override
             protected void done() {
-                microsoftButton.setEnabled(true);
+                if (restoreTask != this)
+                    return;
+                restoreTask = null;
+                boolean restored = false;
                 try {
-                    if (get()) {
-                        prepareAuths();
-                        MainFrame.INSTANCE.closeMessage();
-                        if (auth.getStorageNotice() != null)
-                            MainFrame.INSTANCE.showMessage(auth.getStorageNotice());
-                    }
+                    restored = get();
                 } catch (Exception error) {
-                    if (Settings.getInstance().getAuthenticator() == auth)
-                        MainFrame.INSTANCE.showMessage(C.i18n("login.microsoft_restore_failed"));
+                    restoreFailed = auth.hasSavedSession();
                 }
+                if (!restored && !restoreFailed)
+                    preview = null;
+
+                Profile requested = pendingProfile;
+                String version = pendingVersion;
+                cancelPendingLaunch();
+                prepareAuths();
+                if (Settings.getInstance().getAuthenticator() != auth)
+                    return;
+                if (auth.getStorageNotice() != null)
+                    MainFrame.INSTANCE.showMessage(auth.getStorageNotice());
+                if (restored && requested != null && requested == Settings.getLastProfile()
+                        && java.util.Objects.equals(version, requested.getSelectedVersion()))
+                    MainFrame.INSTANCE.daemon.runGame(requested);
             }
-        }.execute();
+        };
+        prepareAuths();
+        restoreTask.execute();
     }
 
     private JPanel createProfilePanel() {
@@ -437,15 +490,23 @@ public class MainPagePanel extends AnimatedPanel {
             return;
 
         IAuthenticator l = Settings.getInstance().getAuthenticator();
-        if (l.isLoggedIn()) {
+        if (l.isLoggedIn() || (l instanceof MicrosoftAuthenticator && (restoreTask != null || restoreFailed))) {
+            cancelPendingLaunch();
+            if (restoreTask != null) {
+                javax.swing.SwingWorker<Boolean, Void> task = restoreTask;
+                restoreTask = null;
+                task.cancel(true);
+            }
             l.logOut();
+            preview = null;
+            restoreFailed = false;
             avatarUrl = null;
             avatarImage = null;
             avatar.setIcon(null);
         }
         prepareAuths();
-        if (l instanceof org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) {
-            String notice = ((org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) l).getStorageNotice();
+        if (l instanceof MicrosoftAuthenticator) {
+            String notice = ((MicrosoftAuthenticator) l).getStorageNotice();
             if (notice != null)
                 MainFrame.INSTANCE.showMessage(notice);
         }
@@ -455,9 +516,10 @@ public class MainPagePanel extends AnimatedPanel {
     private void txtPlayerNameKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtPlayerNameKeyPressed
         if (evt.getKeyCode() == KeyEvent.VK_ENTER) {
             IAuthenticator l = Settings.getInstance().getAuthenticator();
-            l.setUserName(txtPlayerName.getText());
+            if (!(l instanceof MicrosoftAuthenticator))
+                l.setUserName(txtPlayerName.getText());
             if (!l.hasPassword())
-                MainFrame.INSTANCE.daemon.runGame(Settings.getLastProfile());
+                requestLaunch();
             else if (!l.isLoggedIn())
                 txtPassword.requestFocus();
         }
@@ -505,14 +567,14 @@ public class MainPagePanel extends AnimatedPanel {
     // <editor-fold defaultstate="collapsed" desc="Loads">
     private void signInWithMicrosoft() {
         IAuthenticator current = Settings.getInstance().getAuthenticator();
-        if (!(current instanceof org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator))
+        if (restoreTask != null || !(current instanceof MicrosoftAuthenticator))
             return;
-        org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator auth =
-            (org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) current;
+        MicrosoftAuthenticator auth =
+            (MicrosoftAuthenticator) current;
         microsoftButton.setEnabled(false);
-        new javax.swing.SwingWorker<org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator.DeviceCode, Void>() {
+        new javax.swing.SwingWorker<MicrosoftAuthenticator.DeviceCode, Void>() {
             @Override
-            protected org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator.DeviceCode doInBackground() throws Exception {
+            protected MicrosoftAuthenticator.DeviceCode doInBackground() throws Exception {
                 return auth.begin();
             }
 
@@ -528,8 +590,8 @@ public class MainPagePanel extends AnimatedPanel {
         }.execute();
     }
 
-    private void showDeviceCode(org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator auth,
-        org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator.DeviceCode code) {
+    private void showDeviceCode(MicrosoftAuthenticator auth,
+        MicrosoftAuthenticator.DeviceCode code) {
         javax.swing.JDialog dialog = new javax.swing.JDialog(MainFrame.INSTANCE, C.i18n("login.microsoft"), true);
         dialog.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
         javax.swing.JPanel content = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 6, 6));
@@ -561,6 +623,7 @@ public class MainPagePanel extends AnimatedPanel {
                 dialog.dispose();
                 try {
                     get();
+                    restoreFailed = false;
                     prepareAuths();
                     MainFrame.INSTANCE.closeMessage();
                     if (auth.getStorageNotice() != null)
@@ -606,21 +669,41 @@ public class MainPagePanel extends AnimatedPanel {
 
     private javax.swing.JLabel avatar;
     private String avatarUrl;
-    private javax.swing.Icon avatarImage;
+    private javax.swing.ImageIcon avatarImage;
+
+    private void savePreview(MicrosoftAuthenticator auth) {
+        if (!auth.hasSavedSession() || !auth.isLoggedIn())
+            return;
+        if (preview != null && preview.name.equals(auth.getUserName())
+                && java.util.Objects.equals(preview.skinUrl, avatarUrl) && avatarImage == null)
+            return;
+        preview = new MicrosoftProfilePreview(auth.getUserName(), avatarUrl, avatarImage);
+        preview.save(auth.getPreviewFile());
+    }
 
     private void updateAvatar(IAuthenticator login) {
-        if (!(login instanceof org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) || !login.isLoggedIn())
+        if (!(login instanceof MicrosoftAuthenticator))
             return;
-        org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator microsoft =
-            (org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) login;
+        MicrosoftAuthenticator microsoft =
+            (MicrosoftAuthenticator) login;
+        if (!microsoft.isLoggedIn()) {
+            if (preview != null)
+                showAvatar(preview.name);
+            else {
+                avatar.setIcon(null);
+                avatar.setText("…");
+                avatar.setToolTipText(null);
+            }
+            return;
+        }
         String url = microsoft.getSkinUrl();
         if (!java.util.Objects.equals(avatarUrl, url)) {
             avatarUrl = url;
             avatarImage = null;
             if (url != null) {
-                new javax.swing.SwingWorker<javax.swing.Icon, Void>() {
+                new javax.swing.SwingWorker<javax.swing.ImageIcon, Void>() {
                     @Override
-                    protected javax.swing.Icon doInBackground() throws Exception {
+                    protected javax.swing.ImageIcon doInBackground() throws Exception {
                         return loadAvatar(url);
                     }
 
@@ -630,9 +713,9 @@ public class MainPagePanel extends AnimatedPanel {
                             return;
                         try {
                             avatarImage = get();
-                            avatar.setIcon(avatarImage);
+                            showAvatar(microsoft.getUserName());
                             if (avatarImage != null)
-                                avatar.setText("");
+                                savePreview(microsoft);
                         } catch (Exception ignored) {
                             // A skin download failure leaves the player's initial visible.
                         }
@@ -640,13 +723,18 @@ public class MainPagePanel extends AnimatedPanel {
                 }.execute();
             }
         }
+        if (preview == null || !preview.name.equals(login.getUserName()) || !java.util.Objects.equals(preview.skinUrl, url))
+            savePreview(microsoft);
+        showAvatar(login.getUserName());
+    }
+
+    private void showAvatar(String name) {
         avatar.setIcon(avatarImage);
-        String name = login.getUserName();
         avatar.setText(avatarImage == null && name != null && !name.isEmpty() ? name.substring(0, 1).toUpperCase(java.util.Locale.ROOT) : "");
         avatar.setToolTipText(name);
     }
 
-    private static javax.swing.Icon loadAvatar(String url) throws java.io.IOException {
+    private static javax.swing.ImageIcon loadAvatar(String url) throws java.io.IOException {
         javax.net.ssl.HttpsURLConnection connection = (javax.net.ssl.HttpsURLConnection) new java.net.URL(url).openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(6000);
@@ -658,12 +746,12 @@ public class MainPagePanel extends AnimatedPanel {
                 java.awt.image.BufferedImage skin = javax.imageio.ImageIO.read(input);
                 if (skin == null || skin.getWidth() != 64 || (skin.getHeight() != 32 && skin.getHeight() != 64))
                     return null;
-                java.awt.image.BufferedImage face = new java.awt.image.BufferedImage(58, 58, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.image.BufferedImage face = new java.awt.image.BufferedImage(AVATAR_SIZE, AVATAR_SIZE, java.awt.image.BufferedImage.TYPE_INT_ARGB);
                 java.awt.Graphics2D graphics = face.createGraphics();
                 try {
                     graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                    graphics.drawImage(skin, 0, 0, 58, 58, 8, 8, 16, 16, null);
-                    graphics.drawImage(skin, 0, 0, 58, 58, 40, 8, 48, 16, null);
+                    graphics.drawImage(skin, 0, 0, AVATAR_SIZE, AVATAR_SIZE, 8, 8, 16, 16, null);
+                    graphics.drawImage(skin, 0, 0, AVATAR_SIZE, AVATAR_SIZE, 40, 8, 48, 16, null);
                 } finally {
                     graphics.dispose();
                 }
@@ -741,7 +829,23 @@ public class MainPagePanel extends AnimatedPanel {
 
     final Event<IAuthenticator> onAuthChanged = (sender, l) -> {
         boolean microsoft = "microsoft".equals(l.id());
-        boolean showName = !microsoft || l.isLoggedIn();
+        if (!microsoft)
+            cancelPendingLaunch();
+        boolean pending = microsoft && restoreTask != null;
+        boolean saved = microsoft && preview != null && (pending || restoreFailed);
+        boolean showProfile = l.isLoggedIn() || saved || pending;
+        boolean showName = !microsoft || l.isLoggedIn() || saved;
+        microsoftButton.setEnabled(restoreTask == null);
+        if (pendingProfile == null)
+            btnRun.setText(C.i18n(microsoft && restoreFailed ? "login.microsoft_retry" : "ui.button.run"));
+        if (pending)
+            MainFrame.INSTANCE.showMessage(C.i18n("login.microsoft_restoring"));
+        else if (microsoft && restoreFailed)
+            MainFrame.INSTANCE.showMessage(C.i18n("login.microsoft_restore_failed"));
+        else if (microsoft && !l.isLoggedIn())
+            MainFrame.INSTANCE.showMessage(C.i18n("login.microsoft_prompt"));
+        else
+            MainFrame.INSTANCE.closeMessage();
         lblUserName.setVisible(showName);
         txtPlayerName.setVisible(showName);
         txtPlayerName.setEditable(!microsoft);
@@ -751,11 +855,11 @@ public class MainPagePanel extends AnimatedPanel {
         for (IAuthenticator login : IAuthenticator.LOGINS)
             if ("microsoft".equals(login.id()) && login.isLoggedIn())
                 verified = true;
-        boolean showPurchase = offline && !verified;
+        boolean showPurchase = offline && !verified && restoreTask == null && preview == null;
         pnlPassword.setVisible(microsoft || l.hasPassword() || showPurchase);
         CardLayout cards = (CardLayout) pnlPassword.getLayout();
-        cards.show(pnlPassword, l.isLoggedIn() ? "card3" : microsoft ? "microsoft" : showPurchase ? "offline" : "card2");
-        int cardHeight = l.isLoggedIn() ? 58 : showPurchase ? 72 : 38;
+        cards.show(pnlPassword, showProfile ? "card3" : microsoft ? "microsoft" : showPurchase ? "offline" : "card2");
+        int cardHeight = showProfile ? AVATAR_SIZE : showPurchase ? 72 : 38;
         javax.swing.GroupLayout layout = (javax.swing.GroupLayout) pnlMore.getLayout();
         pnlPassword.setMinimumSize(new Dimension(0, cardHeight));
         pnlPassword.setPreferredSize(new Dimension(170, cardHeight));
@@ -764,7 +868,7 @@ public class MainPagePanel extends AnimatedPanel {
         updateAvatar(l);
         pnlMore.revalidate();
         pnlMore.repaint();
-        String username = l.getUserName();
+        String username = saved ? preview.name : l.getUserName();
         if (username == null)
             username = "";
         txtPlayerName.setText(username);
@@ -818,6 +922,8 @@ public class MainPagePanel extends AnimatedPanel {
     final Consumer<String> versionChanged = this::versionChanged;
 
     void versionChanged(String selectedVersion) {
+        if (pendingProfile != null && !java.util.Objects.equals(pendingVersion, selectedVersion))
+            cancelPendingLaunch();
         isLoading = true;
         DefaultComboBoxModel model = (DefaultComboBoxModel) cboVersions.getModel();
         for (int i = 0; i < model.getSize(); ++i)
@@ -830,6 +936,8 @@ public class MainPagePanel extends AnimatedPanel {
     }
 
     final Consumer<Profile> onSelectedProfilesChanged = t -> {
+        if (pendingProfile != t)
+            cancelPendingLaunch();
         t.service().version().onRefreshedVersions.register(onRefreshedVersions);
         t.selectedVersionChangedEvent.register(versionChanged);
         t.launcher().launchingStateChanged.register(launchingStateChanged);

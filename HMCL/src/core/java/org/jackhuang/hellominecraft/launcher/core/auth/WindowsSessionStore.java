@@ -22,6 +22,10 @@ final class WindowsSessionStore {
         file = home.resolve(UUID.fromString(appId).toString() + ".dpapi");
     }
 
+    Path previewFile() {
+        return file.resolveSibling(file.getFileName() + ".profile");
+    }
+
     boolean exists() {
         return OS.os() == OS.WINDOWS && Files.isRegularFile(file);
     }
@@ -34,12 +38,18 @@ final class WindowsSessionStore {
         return protect(new String(Files.readAllBytes(file), StandardCharsets.US_ASCII), false);
     }
 
-    void save(String token) throws IOException {
+    String prepare(String token) throws IOException {
         if (OS.os() != OS.WINDOWS || token == null)
-            return;
+            return null;
         String protectedToken = protect(token, true);
         if (!protectedToken.matches("[A-Za-z0-9+/]+={0,2}"))
             throw new IOException("Invalid protected credential");
+        return protectedToken;
+    }
+
+    void savePrepared(String protectedToken) throws IOException {
+        if (protectedToken == null)
+            return;
         Files.createDirectories(file.getParent());
         Path pending = Files.createTempFile(file.getParent(), "account-", ".tmp");
         try {
@@ -53,6 +63,7 @@ final class WindowsSessionStore {
     void clear() throws IOException {
         if (OS.os() == OS.WINDOWS)
             Files.deleteIfExists(file);
+        Files.deleteIfExists(previewFile());
     }
 
     private static String protect(String input, boolean encrypt) throws IOException {

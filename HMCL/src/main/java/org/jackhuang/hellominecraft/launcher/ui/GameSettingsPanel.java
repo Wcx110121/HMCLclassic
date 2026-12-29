@@ -1117,7 +1117,7 @@ public final class GameSettingsPanel extends AnimatedPanel implements DropTarget
 
     private void btnTestGameActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTestGameActionPerformed
         LogWindow.INSTANCE.setVisible(true);
-        MainFrame.INSTANCE.daemon.runGame(Settings.getLastProfile());
+        MainFrame.INSTANCE.mainPage.requestLaunch();
     }//GEN-LAST:event_btnTestGameActionPerformed
 
     private void btnShowLogActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnShowLogActionPerformed

@@ -62,6 +62,7 @@ public final class MainFrame extends DraggableFrame {
 
     public static final MainFrame INSTANCE = new MainFrame();
 
+    final MainPagePanel mainPage = new MainPagePanel();
     TintablePanel centralPanel;
     JPanel header, infoSwap, realPanel;
     CardLayout infoLayout;
@@ -203,7 +204,7 @@ public final class MainFrame extends DraggableFrame {
 
         header.add(Box.createRigidArea(new Dimension(8, 0)));
 
-        initializeTab(new MainPagePanel(), "main");
+        initializeTab(mainPage, "main");
         initializeTab(new GameSettingsPanel(this), "game");
         initializeTab(new LauncherSettingsPanel(), "launcher");
 
@@ -380,9 +381,10 @@ public final class MainFrame extends DraggableFrame {
 
     public static void showMainFrame() {
         IAuthenticator l = Settings.getInstance().getAuthenticator();
-        if ("microsoft".equals(l.id()) && !l.isLoggedIn())
-            SwingUtilities.invokeLater(() -> MainFrame.INSTANCE.showMessage(C.i18n("login.microsoft_prompt")));
-        else if (StrUtils.isBlank(l.getUserName()))
+        if (l instanceof org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) {
+            if (!l.isLoggedIn() && !((org.jackhuang.hellominecraft.launcher.core.auth.MicrosoftAuthenticator) l).hasSavedSession())
+                INSTANCE.showMessage(C.i18n("login.microsoft_prompt"));
+        } else if (StrUtils.isBlank(l.getUserName()))
             SwingUtilities.invokeLater(() -> MainFrame.INSTANCE.showMessage(C.i18n("ui.message.first_load")));
         if (l.hasPassword() && !l.isLoggedIn())
             SwingUtilities.invokeLater(() -> MainFrame.INSTANCE.showMessage(C.i18n("ui.message.enter_password")));

@@ -24,6 +24,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
     private volatile long expiresAt;
     private volatile String refreshToken;
     private volatile String skinUrl;
+    private volatile long sessionGeneration;
 
     public String getSkinUrl() {
         return skinUrl;
@@ -61,6 +62,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
     }
 
     public void complete(DeviceCode code) throws IOException, InterruptedException {
+        long generation = sessionGeneration;
         int delay = code.interval;
         while (System.nanoTime() < code.deadline) {
             Thread.sleep(delay * 1000L);
@@ -76,11 +78,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
                     throw new IOException("Microsoft: " + error);
                 continue;
             }
-            synchronized (this) {
-                if (Thread.currentThread().isInterrupted())
-                    throw new InterruptedException();
-                establishSession(token);
-            }
+            establishSession(token, generation);
             return;
         }
         throw new IOException(C.i18n("login.microsoft_expired"));
@@ -90,25 +88,40 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
         return sessionStore.exists();
     }
 
+    public java.nio.file.Path getPreviewFile() {
+        return sessionStore.previewFile();
+    }
+
     public String getStorageNotice() {
         return storageNotice;
     }
 
     public boolean restore() throws IOException {
+        long generation = sessionGeneration;
+        checkSession(generation);
         String saved = sessionStore.load();
         if (saved == null)
             return false;
-        establishSession(refresh(saved));
+        checkSession(generation);
+        establishSession(refresh(saved, generation), generation);
         return true;
     }
 
-    private JsonObject refresh(String saved) throws IOException {
+    private void checkSession(long generation) throws IOException {
+        if (generation != sessionGeneration || Thread.currentThread().isInterrupted())
+            throw new IOException("Sign-in cancelled");
+    }
+
+    private JsonObject refresh(String saved, long generation) throws IOException {
         JsonObject token = form("token", "client_id", appId, "grant_type", "refresh_token",
             "refresh_token", saved, "scope", "XboxLive.signin offline_access");
         if (token.has("error")) {
             String error = token.get("error").getAsString();
             if ("invalid_grant".equals(error) || "interaction_required".equals(error)) {
-                logOut();
+                synchronized (this) {
+                    checkSession(generation);
+                    logOut();
+                }
                 throw new IOException(C.i18n("login.microsoft_expired"));
             }
         }
@@ -118,7 +131,8 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
         return token;
     }
 
-    private void establishSession(JsonObject token) throws IOException {
+    private void establishSession(JsonObject token, long generation) throws IOException {
+        checkSession(generation);
         JsonObject user = post("https://user.auth.xboxlive.com/user/authenticate",
             object("RelyingParty", "http://auth.xboxlive.com", "TokenType", "JWT", "Properties",
                 object("AuthMethod", "RPS", "SiteName", "user.auth.xboxlive.com",
@@ -129,6 +143,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
             object("RelyingParty", "rp://api.minecraftservices.com/", "TokenType", "JWT", "Properties",
                 object("SandboxId", "RETAIL", "UserTokens", tokens)));
         String userHash = field(xsts.getAsJsonObject("DisplayClaims").getAsJsonArray("xui").get(0).getAsJsonObject(), "uhs");
+        checkSession(generation);
         JsonObject mc = post(MINECRAFT + "authentication/login_with_xbox",
             object("identityToken", "XBL3.0 x=" + userHash + ";" + field(xsts, "Token")));
         String access = field(mc, "access_token");
@@ -144,29 +159,42 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
         verified.setSession("token:" + access + ":" + verified.getUserId());
         verified.setUserType("msa");
         verified.setClientIdentifier(appId);
-        if (Thread.currentThread().isInterrupted())
-            throw new IOException("Sign-in cancelled");
-        refreshToken = token.has("refresh_token") ? token.get("refresh_token").getAsString() : null;
-        expiresAt = System.nanoTime() + Math.max(0, mc.get("expires_in").getAsLong() - 60) * 1000000000L;
-        skinUrl = null;
+        checkSession(generation);
+        String refresh = token.has("refresh_token") ? token.get("refresh_token").getAsString() : null;
+        long expiry = System.nanoTime() + Math.max(0, mc.get("expires_in").getAsLong() - 60) * 1000000000L;
+        String skinAddress = null;
         if (player.has("skins") && player.get("skins").isJsonArray()) {
             for (com.google.gson.JsonElement entry : player.getAsJsonArray("skins")) {
                 JsonObject skin = entry.getAsJsonObject();
                 if (skin.has("state") && "ACTIVE".equals(skin.get("state").getAsString()) && skin.has("url")) {
                     String url = skin.get("url").getAsString();
                     if (url.matches("https?://textures\\.minecraft\\.net/texture/[0-9a-fA-F]+"))
-                        skinUrl = url.replaceFirst("^http:", "https:");
+                        skinAddress = url.replaceFirst("^http:", "https:");
                     break;
                 }
             }
         }
-        username = verified.getUserName();
-        profile = verified;
-        storageNotice = null;
+        // Encrypt off the logout lock. Only publish the result if this session is still current.
+        String prepared = null;
+        String notice = null;
         try {
-            sessionStore.save(refreshToken);
+            prepared = sessionStore.prepare(refresh);
         } catch (IOException error) {
-            storageNotice = C.i18n("login.microsoft_save_failed");
+            notice = C.i18n("login.microsoft_save_failed");
+        }
+        synchronized (this) {
+            checkSession(generation);
+            try {
+                sessionStore.savePrepared(prepared);
+            } catch (IOException error) {
+                notice = C.i18n("login.microsoft_save_failed");
+            }
+            storageNotice = notice;
+            refreshToken = refresh;
+            expiresAt = expiry;
+            skinUrl = skinAddress;
+            username = verified.getUserName();
+            profile = verified;
         }
     }
 
@@ -185,7 +213,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
             try {
                 if (refreshToken == null)
                     throw new IOException(C.i18n("login.microsoft_expired"));
-                establishSession(refresh(refreshToken));
+                establishSession(refresh(refreshToken, sessionGeneration), sessionGeneration);
             } catch (IOException | RuntimeException error) {
                 throw new AuthenticationException(error.getMessage(), error);
             }
@@ -195,6 +223,7 @@ public final class MicrosoftAuthenticator extends IAuthenticator {
 
     @Override
     public synchronized void logOut() {
+        sessionGeneration++;
         profile = null;
         refreshToken = null;
         skinUrl = null;
